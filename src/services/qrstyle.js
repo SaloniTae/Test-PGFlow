@@ -57,9 +57,9 @@ function buildSvg(data, sizePx) {
     finders += roundedRectPath(fx, fy, 7, 7, 2, 2, 2, 2) + roundedRectPath(fx + 1, fy + 1, 5, 5, 1.4, 1.4, 1.4, 1.4);
     finders += roundedRectPath(fx + 2, fy + 2, 3, 3, 1, 1, 1, 1);
   }
+  // Background is ALWAYS transparent (owner's rule): only the white dots, finder squares and the logo are drawn.
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${sizePx}" height="${sizePx}" viewBox="0 0 ${n} ${n}">` +
-    `<rect width="${n}" height="${n}" fill="#000000"/>` +
     `<path d="${dots}" fill="#ffffff"/>` +
     `<path d="${finders}" fill="#ffffff" fill-rule="evenodd"/>` +
     `<image href="${logoDataUri()}" x="${logoMin / cell}" y="${logoMin / cell}" width="${logoSize / cell}" height="${logoSize / cell}" preserveAspectRatio="none"/>` +
