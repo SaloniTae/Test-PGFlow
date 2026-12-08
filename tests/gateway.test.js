@@ -69,10 +69,17 @@ test('cross-merchant order access is 404; cancel works',async()=>{
 });
 
 test('browser amount tampering cannot change expected amount',async()=>{
+  await req('PUT','/api/merchant/webhooks/config',{token:M.A.token,body:{events:['payment.success','payment.failed','payment.expired','payment.amount_mismatch']}});
   const created=await signed(M.A,'POST','/v1/orders',{amount_paise:9999,currency:'INR',merchant_reference:'TAMPER'}); const tok=tokenOf(created.body.payment_url);
   const det=await req('GET',`/api/checkout/${tok}/details?amount_paise=1&amount=0.01`); assert.equal(det.body.amount_paise,9999);
   stubBehavior.set(created.body.order_id,{STATUS:'TXN_SUCCESS',TXNAMOUNT:'0.01',TXNID:'TXN-CHEAT'});
   const ver=await req('POST',`/api/checkout/${tok}/verify`,{body:{amount_paise:1,status:'SUCCESS'}}); assert.equal(ver.body.status,'requires_review','underpayment must never be SUCCESS');
+  // mismatch must be reflected to the merchant as a signed payment.amount_mismatch webhook
+  await webhooksSvc.processDue(store);
+  const mm=whReceived.map(w=>{try{return JSON.parse(w.body)}catch(e){return null}}).find(p=>p&&p.event==='payment.amount_mismatch'&&p.order_id===created.body.order_id);
+  assert.ok(mm,'amount_mismatch webhook delivered'); assert.equal(mm.expected_amount_paise,9999); assert.equal(mm.paid_amount_paise,1); assert.equal(mm.reason,'underpaid'); assert.equal(mm.status,'requires_review');
+  // order is dismissed: further verification never re-checks the provider or revives it
+  const again=await req('POST',`/api/checkout/${tok}/verify`,{body:{}}); assert.equal(again.body.status,'requires_review');
 });
 
 test('fake success / provider failure is rejected',async()=>{

@@ -8,16 +8,16 @@
 <p class="muted">Scan with any UPI app. Do not press back or refresh after paying — verification is automatic.</p>
 </div></div>
 <script>
-const token=location.pathname.split('/').pop(); let timerInt,pollInt,deadline;
+const token=location.pathname.split('/').pop(); let timerInt,pollInt,deadline,expectedPaise=null,paidPaise=null;
 function setStatus(t,cls){ const s=document.getElementById('status'); s.textContent=t; s.className=cls||''; }
 async function load(){ try{ const r=await fetch(`/api/checkout/${token}/details`); if(!r.ok) throw 0; const d=await r.json();
- document.getElementById('merchant').textContent=d.business_name; document.getElementById('amt').textContent='₹'+d.amount_rupees; document.getElementById('oid').textContent=d.order_id;
+ document.getElementById('merchant').textContent=d.business_name; document.getElementById('amt').textContent='₹'+d.amount_rupees; document.getElementById('oid').textContent=d.order_id; expectedPaise=d.amount_paise; if(d.verified_amount_paise!=null) paidPaise=d.verified_amount_paise;
  deadline=new Date(d.expires_at).getTime();
  try{ new QRCodeStyling({width:900,height:900,type:'canvas',data:d.upi_string,dotsOptions:{color:'#000',type:'rounded'},backgroundOptions:{color:'#fff'},cornersSquareOptions:{color:'#000',type:'extra-rounded'}}).append(document.getElementById('canvas')); }catch(e){ const img=document.getElementById('qrimg'); img.src=`/api/checkout/${token}/qr.png`; img.style.display='block'; }
  setStatus('Awaiting payment — scan the QR'); tick(); timerInt=setInterval(tick,1000); pollInt=setInterval(check,3000); if(['SUCCESS','failed','expired','requires_review'].includes(d.status)) showFinal(d.status);
  }catch(e){ setStatus('Order not found or expired','fail'); } }
 function tick(){ const left=Math.max(0,deadline-Date.now()); const m=String(Math.floor(left/60000)).padStart(2,'0'),s=String(Math.floor(left%60000/1000)).padStart(2,'0'); document.getElementById('timer').textContent=`Expires in ${m}:${s}`; if(left<=0) showFinal('expired'); }
-async function check(){ setStatus('Verifying payment…'); try{ const r=await fetch(`/api/checkout/${token}/verify`,{method:'POST'}); const d=await r.json(); if(d.status!=='pending'&&d.status!=='created') showFinal(d.status); else setStatus('Awaiting payment — scan the QR'); }catch(e){} }
-function showFinal(st){ clearInterval(pollInt); if(st==='SUCCESS'){ setStatus('Payment successful','success'); clearInterval(timerInt);} else if(st==='expired'){ setStatus('Payment expired','fail'); clearInterval(timerInt);} else if(st==='requires_review'){ setStatus('Payment requires review — please contact the merchant','fail'); } else if(st==='failed'){ setStatus('Payment failed','fail'); } }
+async function check(){ setStatus('Verifying payment…'); try{ const r=await fetch(`/api/checkout/${token}/verify`,{method:'POST'}); const d=await r.json(); if(d.verified_amount_paise!=null) paidPaise=d.verified_amount_paise; if(d.amount_paise!=null) expectedPaise=d.amount_paise; if(d.status!=='pending'&&d.status!=='created') showFinal(d.status); else setStatus('Awaiting payment — scan the QR'); }catch(e){} }
+function showFinal(st){ clearInterval(pollInt); if(st==='SUCCESS'){ setStatus('Payment successful','success'); clearInterval(timerInt);} else if(st==='expired'){ setStatus('Payment not received — this order has expired and is closed.','fail'); clearInterval(timerInt);} else if(st==='requires_review'){ const paid=paidPaise!=null?'₹'+(paidPaise/100).toFixed(2):'a different amount'; const exp=expectedPaise!=null?'₹'+(expectedPaise/100).toFixed(2):'the required amount'; setStatus(`Payment not accepted — you paid ${paid} but ${exp} was required. This order is closed. Please contact the merchant.`,'fail'); clearInterval(timerInt); } else if(st==='failed'){ setStatus('Payment failed — this order is closed.','fail'); clearInterval(timerInt); } }
 load();
 </script></body></html>

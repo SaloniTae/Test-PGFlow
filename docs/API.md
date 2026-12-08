@@ -38,4 +38,5 @@ Errors: `400` validation · `401` signature/timestamp/nonce · `403` merchant no
 ## Webhooks
 POSTed to your HTTPS URL with headers `X-OOR-Signature` (HMAC-SHA256 of the raw body with your webhook secret) and `X-OOR-Event-Id`.
 Payload: `{ "event":"payment.success", "event_id":"EVT_…", "order_id":"OOR…", "merchant_reference":"ORDER-10025", "amount_paise":7900, "currency":"INR", "status":"SUCCESS" }`
-Events: `payment.success`, `payment.failed`, `payment.expired`. Deliveries retry with exponential backoff; verify the signature and deduplicate on `event_id` before fulfilling.
+Events: `payment.success`, `payment.failed`, `payment.expired`, `payment.amount_mismatch`. Deliveries retry with exponential backoff; verify the signature and deduplicate on `event_id` before fulfilling.
+`payment.amount_mismatch` fires when the provider confirms a payment whose amount differs from the order amount (underpaid or overpaid): the order moves to `requires_review` and is closed — it can never become successful afterwards. Its payload adds `expected_amount_paise`, `paid_amount_paise` and `reason` (`underpaid` | `overpaid`). `payment.expired` fires when no payment arrives before the order's expiry; that order is closed too.

@@ -2,11 +2,12 @@
 const axios=require('axios'); const crypto=require('crypto');
 const cfg=require('../config'); const {encrypt,decrypt,hmac,newId}=require('../lib/crypto'); const {validateWebhookUrl}=require('../lib/ssrf');
 function payloadFor(eventType,order){ return {event:eventType,event_id:null,order_id:order.order_id,merchant_reference:order.merchant_reference,amount_paise:Number(order.amount_paise),currency:order.currency,status:order.status}; }
-async function emit(store,order,eventType){
+const DEFAULT_EVENTS=['payment.success','payment.failed','payment.expired','payment.amount_mismatch'];
+async function emit(store,order,eventType,extra={}){
   const merchant=await store.getMerchantById(order.merchant_id); if(!merchant) return null;
-  const subscribed=merchant.webhook_events||['payment.success','payment.failed','payment.expired']; if(!subscribed.includes(eventType)) return null;
+  const subscribed=(Array.isArray(merchant.webhook_events)&&merchant.webhook_events.length)?merchant.webhook_events:DEFAULT_EVENTS; if(!subscribed.includes(eventType)) return null;
   const eventId='EVT_'+crypto.randomBytes(10).toString('hex').toUpperCase();
-  const payload={...payloadFor(eventType,order),event_id:eventId};
+  const payload={...payloadFor(eventType,order),...extra,event_id:eventId};
   const ev=await store.createWebhookEvent({event_id:eventId,merchant_id:order.merchant_id,order_id:order.order_id,event_type:eventType,payload});
   if(!ev) return null; // duplicate prevented
   if(merchant.webhook_url){ await store.createDelivery({event_id:ev.id,merchant_id:order.merchant_id,url:merchant.webhook_url}); }
@@ -29,4 +30,4 @@ async function processDue(store){ const all=await store.listDeliveries({}); cons
 async function manualRetry(store,deliveryId){ const d=await store.getDelivery(deliveryId); if(!d) return null; await store.updateDelivery(d.id,{next_attempt_at:null,status:'pending'}); return deliverOne(store,{...d,next_attempt_at:null}); }
 async function testWebhook(store,merchant){ if(!merchant.webhook_url) return {ok:false,error:'no_webhook_url'}; const fake={order_id:'OORTEST000000000',merchant_id:merchant.id,merchant_reference:'test',amount_paise:100,currency:'INR',status:'SUCCESS'}; const ev=await store.createWebhookEvent({event_id:'EVT_'+crypto.randomBytes(10).toString('hex').toUpperCase(),merchant_id:merchant.id,order_id:fake.order_id+'_'+Date.now(),event_type:'payment.success',payload:{event:'payment.success',event_id:null,order_id:fake.order_id,merchant_reference:'test',amount_paise:100,currency:'INR',status:'SUCCESS'}}); if(ev){ ev.payload.event_id=ev.event_id; const d=await store.createDelivery({event_id:ev.id,merchant_id:merchant.id,url:merchant.webhook_url}); const done=await deliverOne(store,d); return {ok:done.status==='delivered',delivery:done}; } return {ok:false}; }
 function startWorker(store,intervalMs=15000){ const t=setInterval(()=>{ processDue(store).catch(e=>console.error('[webhook]',e.message)); },intervalMs); t.unref&&t.unref(); return t; }
-module.exports={emit,deliverOne,processDue,manualRetry,testWebhook,startWorker};
+module.exports={emit,deliverOne,processDue,manualRetry,testWebhook,startWorker,DEFAULT_EVENTS};

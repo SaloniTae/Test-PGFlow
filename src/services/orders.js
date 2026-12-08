@@ -27,7 +27,7 @@ async function verifyOrder(store,orderId,deps={}){
   if(result.status==='TXN_SUCCESS'){
     // EXACT amount required (the original code used >= — changed per spec; see README).
     if(result.amountPaise!==Number(order.amount_paise)||(result.currency&&result.currency!=='INR')){
-      const u=await store.transitionOrder(orderId,['created','pending'],'requires_review',{paytm_txn_id:result.txnId,verified_amount_paise:result.amountPaise}); await store.logAudit({actor_type:'system',merchant_id:order.merchant_id,action:'payment.amount_mismatch',details:{order_id:orderId,expected:order.amount_paise,got:result.amountPaise}}); return u||order;
+      const u=await store.transitionOrder(orderId,['created','pending'],'requires_review',{paytm_txn_id:result.txnId,verified_amount_paise:result.amountPaise}); await store.logAudit({actor_type:'system',merchant_id:order.merchant_id,action:'payment.amount_mismatch',details:{order_id:orderId,expected:order.amount_paise,got:result.amountPaise}}); if(u){ await wh.emit(store,u,'payment.amount_mismatch',{expected_amount_paise:Number(order.amount_paise),paid_amount_paise:result.amountPaise,reason:result.amountPaise<Number(order.amount_paise)?'underpaid':'overpaid'}); } return u||order;
     }
     const updated=await store.transitionOrder(orderId,['created','pending'],'SUCCESS',{paytm_txn_id:result.txnId,verified_amount_paise:result.amountPaise,verified_at:new Date().toISOString()});
     if(updated){ try{ await store.createTransaction({order_id:orderId,merchant_id:order.merchant_id,amount_paise:Number(order.amount_paise),currency:'INR',paytm_txn_id:result.txnId}); }catch(e){ if(e.code!=='DUP') throw e; } await wh.emit(store,updated,'payment.success'); }

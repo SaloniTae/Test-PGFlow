@@ -15,7 +15,7 @@ class MemoryStore {
   async getAdminByEmail(e){ return [...this.admins.values()].find(x=>x.email===e)||null; }
   async getAdminById(id){ return this.admins.get(id)||null; }
   async countAdmins(){ return this.admins.size; }
-  async createMerchant(m){ const r={id:newId('MCH_'),status:'pending',webhook_url:null,webhook_secret_enc:null,webhook_events:['payment.success','payment.failed','payment.expired'],created_at:now(),updated_at:now(),...m}; this.merchants.set(r.id,r); return r; }
+  async createMerchant(m){ const r={id:newId('MCH_'),status:'pending',webhook_url:null,webhook_secret_enc:null,webhook_events:['payment.success','payment.failed','payment.expired','payment.amount_mismatch'],created_at:now(),updated_at:now(),...m}; this.merchants.set(r.id,r); return r; }
   async getMerchantById(id){ return this.merchants.get(id)||null; }
   async listMerchants(f={}){ return [...this.merchants.values()].filter(m=>match(m,f)); }
   async updateMerchant(id,patch){ const m=this.merchants.get(id); if(!m) return null; Object.assign(m,patch,{updated_at:now()}); return m; }
