@@ -7,7 +7,7 @@ const path = require('path');
 const QRCode = require('qrcode');
 const sharp = require('sharp');
 
-const LOGO_PATH = path.join(__dirname, '../../public/qr-logo.png');
+const LOGO_PATH = path.join(__dirname, '../../public/qr-logo-512.png'); // 512px logo: the 4000px original made every render ~7-10x slower (measured 950ms -> ~100ms at 1024px output)
 let logoB64 = null;
 function logoDataUri() {
   if (!logoB64) logoB64 = 'data:image/png;base64,' + fs.readFileSync(LOGO_PATH).toString('base64');
