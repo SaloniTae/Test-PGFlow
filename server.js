@@ -1,5 +1,8 @@
 'use strict';
 // OOR Gateway entry point — wires the app, webhook worker and expiry sweep.
+// Safety net: a single bad provider response or request must never take the gateway down.
+process.on('unhandledRejection',e=>console.error('[unhandledRejection]',e&&e.message));
+process.on('uncaughtException',e=>console.error('[uncaughtException]',e&&e.message));
 const cfg=require('./src/config'); const {createApp,bootstrap,seedDemo}=require('./src/app'); const webhooks=require('./src/services/webhooks'); const orders=require('./src/services/orders');
 (async()=>{
   const {app,store}=createApp();

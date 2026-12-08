@@ -8,7 +8,8 @@ async function verifyTransaction({mid,orderId},opts={}){
   const url=`${base}?JsonData=${encodeURIComponent(JSON.stringify(paytmParams))}`;
   const res=await axios.get(url,{timeout:opts.timeout||10000});
   const d=res.data||{}; const latencyMs=Date.now()-started;
-  const amountPaise=d.TXNAMOUNT!=null?Math.round(parseFloat(d.TXNAMOUNT)*100):null;
-  return {status:d.STATUS||null,amountPaise,txnId:d.TXNID||null,currency:d.CURRENCY||'INR',raw:d,latencyMs};
+  // Paytm returns TXNAMOUNT:"" for unknown orders — parseFloat("") is NaN, and NaN must never reach the DB (it crashed the process on a bigint insert).
+  const parsedAmt=parseFloat(d.TXNAMOUNT); const amountPaise=(d.TXNAMOUNT!=null&&d.TXNAMOUNT!==''&&Number.isFinite(parsedAmt))?Math.round(parsedAmt*100):null;
+  return {status:d.STATUS||null,amountPaise,txnId:d.TXNID||null,currency:d.CURRENCY||'INR',respCode:d.RESPCODE||null,respMsg:d.RESPMSG||null,raw:d,latencyMs};
 }
 module.exports={verifyTransaction};

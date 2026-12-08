@@ -6,7 +6,7 @@ const {createApp,bootstrap}=require('../src/app'); const {MemoryStore}=require('
 
 // ---- Stub Paytm server: records MID per request, returns canned responses ----
 const stubCalls=[]; const stubBehavior=new Map(); // orderId -> {STATUS, TXNAMOUNT, TXNID}
-const stub=http.createServer((req,res)=>{ const u=new URL(req.url,'http://x'); let params={}; try{ params=JSON.parse(u.searchParams.get('JsonData')||'{}'); }catch{} stubCalls.push(params); const b=stubBehavior.get(params.ORDERID)||{STATUS:'TXN_PENDING'}; res.setHeader('Content-Type','application/json'); res.end(JSON.stringify({STATUS:b.STATUS,TXNAMOUNT:b.TXNAMOUNT,TXNID:b.TXNID||'TXN123',CURRENCY:'INR'})); });
+const stub=http.createServer((req,res)=>{ const u=new URL(req.url,'http://x'); let params={}; try{ params=JSON.parse(u.searchParams.get('JsonData')||'{}'); }catch{} stubCalls.push(params); const b=stubBehavior.get(params.ORDERID)||{STATUS:'TXN_PENDING'}; res.setHeader('Content-Type','application/json'); res.end(JSON.stringify({STATUS:b.STATUS,TXNAMOUNT:b.TXNAMOUNT,TXNID:b.TXNID||'TXN123',CURRENCY:'INR',RESPCODE:b.RESPCODE||'',RESPMSG:b.RESPMSG||''})); });
 // ---- Webhook receiver ----
 const whReceived=[]; const whServer=http.createServer((req,res)=>{ let body=''; req.on('data',c=>body+=c); req.on('end',()=>{ whReceived.push({body,headers:req.headers}); res.writeHead(200); res.end('ok'); }); });
 
@@ -87,6 +87,19 @@ test('fake success / provider failure is rejected',async()=>{
   stubBehavior.set(created.body.order_id,{STATUS:'TXN_FAILURE',TXNAMOUNT:'25.00',TXNID:'TXN-F'});
   const ver=await req('POST',`/api/checkout/${tok}/verify`,{body:{}}); assert.equal(ver.body.status,'failed');
   const txns=await store.listTransactions({merchant_id:M.B.id}); assert.equal(txns.filter(t=>t.order_id===created.body.order_id).length,0);
+});
+
+test('provider empty TXNAMOUNT (unknown order) cannot crash verification',async()=>{
+  const created=await signed(M.B,'POST','/v1/orders',{amount_paise:2500,currency:'INR',merchant_reference:'EMPTYAMT'}); const tok=tokenOf(created.body.payment_url);
+  // Real Paytm behaviour for unknown orders: STATUS TXN_FAILURE, RESPCODE 334, TXNAMOUNT:"" — parseFloat("") is NaN and must never reach the store,
+  // and 334 means "no transaction yet" (customer hasn't paid), so the order must stay open, not fail.
+  stubBehavior.set(created.body.order_id,{STATUS:'TXN_FAILURE',TXNAMOUNT:'',TXNID:'',RESPCODE:'334',RESPMSG:'Invalid Order Id.'});
+  const ver=await req('POST',`/api/checkout/${tok}/verify`,{body:{}}); assert.equal(ver.body.status,'pending','unpaid order (334) must stay pending, not failed');
+  const attempts=await store.listAttempts(created.body.order_id); assert.ok(attempts.length>=1); assert.equal(attempts[attempts.length-1].amount_paise,null,'NaN amount must be stored as null');
+  const alive=await req('GET',`/api/checkout/${tok}/details`); assert.equal(alive.status,200,'gateway still responsive after bad provider payload');
+  // and when the customer then pays, the same order can still succeed
+  stubBehavior.set(created.body.order_id,{STATUS:'TXN_SUCCESS',TXNAMOUNT:'25.00',TXNID:'TXN-LATE'});
+  const ver2=await req('POST',`/api/checkout/${tok}/verify`,{body:{}}); assert.equal(ver2.body.status,'SUCCESS','order must still be payable after a 334 poll');
 });
 
 test('unapproved merchant cannot create orders',async()=>{

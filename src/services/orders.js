@@ -23,17 +23,21 @@ async function verifyOrder(store,orderId,deps={}){
   const snap=order.config_snapshot; let result;
   try{ result=await paytm.verifyTransaction({mid:snap.mid,orderId:order.order_id}); }
   catch(e){ await store.createAttempt({order_id:orderId,merchant_id:order.merchant_id,mid_used:snap.mid,provider_status:null,amount_paise:null,txn_id:null,latency_ms:null,outcome:'provider_error',raw:{error:e.message}}); return order; }
-  await store.createAttempt({order_id:orderId,merchant_id:order.merchant_id,mid_used:snap.mid,provider_status:result.status,amount_paise:result.amountPaise,txn_id:result.txnId,latency_ms:result.latencyMs,outcome:result.status,raw:result.raw});
+  const safeAmt=(typeof result.amountPaise==='number'&&Number.isFinite(result.amountPaise))?result.amountPaise:null;
+  await store.createAttempt({order_id:orderId,merchant_id:order.merchant_id,mid_used:snap.mid,provider_status:result.status,amount_paise:safeAmt,txn_id:result.txnId,latency_ms:result.latencyMs,outcome:result.status,raw:result.raw});
   if(result.status==='TXN_SUCCESS'){
     // EXACT amount required (the original code used >= — changed per spec; see README).
-    if(result.amountPaise!==Number(order.amount_paise)||(result.currency&&result.currency!=='INR')){
-      const u=await store.transitionOrder(orderId,['created','pending'],'requires_review',{paytm_txn_id:result.txnId,verified_amount_paise:result.amountPaise}); await store.logAudit({actor_type:'system',merchant_id:order.merchant_id,action:'payment.amount_mismatch',details:{order_id:orderId,expected:order.amount_paise,got:result.amountPaise}}); if(u){ await wh.emit(store,u,'payment.amount_mismatch',{expected_amount_paise:Number(order.amount_paise),paid_amount_paise:result.amountPaise,reason:result.amountPaise<Number(order.amount_paise)?'underpaid':'overpaid'}); } return u||order;
+    if(safeAmt!==Number(order.amount_paise)||(result.currency&&result.currency!=='INR')){
+      const u=await store.transitionOrder(orderId,['created','pending'],'requires_review',{paytm_txn_id:result.txnId,verified_amount_paise:safeAmt}); await store.logAudit({actor_type:'system',merchant_id:order.merchant_id,action:'payment.amount_mismatch',details:{order_id:orderId,expected:order.amount_paise,got:safeAmt}}); if(u){ await wh.emit(store,u,'payment.amount_mismatch',{expected_amount_paise:Number(order.amount_paise),paid_amount_paise:safeAmt,reason:(safeAmt==null||safeAmt<Number(order.amount_paise))?'underpaid':'overpaid'}); } return u||order;
     }
-    const updated=await store.transitionOrder(orderId,['created','pending'],'SUCCESS',{paytm_txn_id:result.txnId,verified_amount_paise:result.amountPaise,verified_at:new Date().toISOString()});
+    const updated=await store.transitionOrder(orderId,['created','pending'],'SUCCESS',{paytm_txn_id:result.txnId,verified_amount_paise:safeAmt,verified_at:new Date().toISOString()});
     if(updated){ try{ await store.createTransaction({order_id:orderId,merchant_id:order.merchant_id,amount_paise:Number(order.amount_paise),currency:'INR',paytm_txn_id:result.txnId}); }catch(e){ if(e.code!=='DUP') throw e; } await wh.emit(store,updated,'payment.success'); }
     return updated||await store.getOrderById(orderId);
   }
-  if(result.status&&/FAIL/i.test(result.status)){ const u=await store.transitionOrder(orderId,['created','pending'],'failed',{paytm_txn_id:result.txnId}); if(u) await wh.emit(store,u,'payment.failed'); return u||order; }
+  if(result.status&&/FAIL/i.test(result.status)){
+    // RESPCODE 334 = "Invalid Order Id": Paytm has no transaction for this order YET — the customer simply hasn't paid. That is pending, not a failure; marking it failed would brick the order before payment.
+    if(result.respCode==='334'){ if(order.status==='created') await store.updateOrder(orderId,{status:'pending'}); return await store.getOrderById(orderId); }
+    const u=await store.transitionOrder(orderId,['created','pending'],'failed',{paytm_txn_id:result.txnId}); if(u) await wh.emit(store,u,'payment.failed'); return u||order; }
   // Still pending at provider: normalise status to pending
   if(order.status==='created') await store.updateOrder(orderId,{status:'pending'});
   return await store.getOrderById(orderId);
