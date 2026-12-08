@@ -1,0 +1,7 @@
+<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OOR Merchant Dashboard</title><link rel="stylesheet" href="/style.css"></head><body>
+<div id="login" class="center"><div class="card" style="width:380px"><h1>OOR <span style="color:var(--red)">Merchant</span></h1>
+<h3>Sign in</h3><label>Email<input id="email" type="email"></label><label>Password<input id="pw" type="password"></label><button onclick="login()">Sign in</button>
+<h3>Register</h3><label>Business name<input id="rbiz"></label><label>Contact name<input id="rname"></label><label>Email<input id="remail" type="email"></label><label>Phone<input id="rphone"></label><label>Website<input id="rweb"></label><label>Password<input id="rpw" type="password"></label><button class="secondary" onclick="register()">Create merchant account</button><p id="lerr" class="fail"></p></div></div>
+<div id="app" class="layout hidden"><aside class="sidebar"><h1>OOR <span>●</span></h1><p class="muted" id="bizname">Merchant</p><nav class="nav"><a href="#" onclick="view('overview')">Overview</a><a href="#" onclick="view('config')">Payment config</a><a href="#" onclick="view('api')">API integration</a><a href="#" onclick="view('webhooks')">Webhooks</a><a href="#" onclick="view('txns')">Transactions</a><a href="#" onclick="view('analytics')">Analytics</a><a href="#" onclick="logout()">Sign out</a></nav></aside>
+<main class="main"><h2 id="title">Overview</h2><div id="content">Loading…</div></main></div>
+<script src="/merchant.js"></script></body></html>
