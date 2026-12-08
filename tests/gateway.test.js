@@ -97,7 +97,8 @@ test('provider empty TXNAMOUNT (unknown order) cannot crash verification',async(
   const ver=await req('POST',`/api/checkout/${tok}/verify`,{body:{}}); assert.equal(ver.body.status,'pending','unpaid order (334) must stay pending, not failed');
   const attempts=await store.listAttempts(created.body.order_id); assert.ok(attempts.length>=1); assert.equal(attempts[attempts.length-1].amount_paise,null,'NaN amount must be stored as null');
   const alive=await req('GET',`/api/checkout/${tok}/details`); assert.equal(alive.status,200,'gateway still responsive after bad provider payload');
-  // and when the customer then pays, the same order can still succeed
+  // and when the customer then pays, the same order can still succeed (next poll cycle, after the 1s coalescing window)
+  await new Promise(r=>setTimeout(r,1100));
   stubBehavior.set(created.body.order_id,{STATUS:'TXN_SUCCESS',TXNAMOUNT:'25.00',TXNID:'TXN-LATE'});
   const ver2=await req('POST',`/api/checkout/${tok}/verify`,{body:{}}); assert.equal(ver2.body.status,'SUCCESS','order must still be payable after a 334 poll');
 });

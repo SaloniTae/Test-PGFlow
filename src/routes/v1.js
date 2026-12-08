@@ -21,6 +21,7 @@ module.exports=function({store}){
     const idemKey=req.headers['idempotency-key']; const bodyHash=sha256(req.rawBody||'');
     if(idemKey){ const prev=await store.getIdempotency(req.merchant.id,idemKey); if(prev){ if(prev.request_hash!==bodyHash) return res.status(409).json({error:'idempotency_key_reused_with_different_body'}); return res.status(prev.status||200).json(prev.response); } }
     const {order,token}=await ordersSvc.createOrder(store,{merchant:req.merchant,...req.body});
+    require('../services/qrcache').getQrPng(order.order_id,ordersSvc.upiString(order.config_snapshot,order)).catch(()=>{}); // warm the QR cache; the first fetch is then instant
     const response={status:'created',order_id:order.order_id,amount_paise:Number(order.amount_paise),currency:order.currency,payment_url:`${cfg.baseUrl}/checkout/${token}`,qr_image_url:`${cfg.baseUrl}/api/checkout/${token}/qr.png`};
     if(idemKey) await store.saveIdempotency(req.merchant.id,idemKey,{request_hash:bodyHash,response,status:201});
     res.status(201).json(response);

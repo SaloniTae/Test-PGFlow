@@ -103,5 +103,5 @@ class PgStore {
   async getIdempotency(mid,key){ return this.one('SELECT * FROM idempotency_records WHERE merchant_id=$1 AND idem_key=$2',[mid,key]); }
   async saveIdempotency(mid,key,rec){ return this.one('INSERT INTO idempotency_records(id,merchant_id,idem_key,request_hash,response,status) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(merchant_id,idem_key) DO NOTHING RETURNING *',[newId('IDM_'),mid,key,rec.request_hash,JSON.stringify(rec.response),rec.status]); }
 }
-function createStore(cfg){ if(cfg.databaseUrl){ const {Pool}=require('pg'); return new PgStore(new Pool({connectionString:cfg.databaseUrl})); } return new MemoryStore(); }
+function createStore(cfg){ if(cfg.databaseUrl){ const {Pool}=require('pg'); return new PgStore(new Pool({connectionString:cfg.databaseUrl,max:25})); } return new MemoryStore(); }
 module.exports={createStore,MemoryStore,PgStore};
