@@ -16,7 +16,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function drawQr(upi){
   try{
     if(typeof QRCodeStyling==='undefined') throw 0;
-    new QRCodeStyling({width:816,height:816,type:'canvas',data:upi,margin:0,qrOptions:{typeNumber:0,mode:'Byte',errorCorrectionLevel:'H'},image:'/qr-logo-512.png',dotsOptions:{color:'#ffffff',type:'extra-rounded'},backgroundOptions:{color:'transparent'},cornersSquareOptions:{color:'#ffffff',type:'extra-rounded'},cornersDotOptions:{color:'#ffffff'},imageOptions:{hideBackgroundDots:true,imageSize:0.28,margin:0}}).append(document.getElementById('canvas'));
+    new QRCodeStyling({width:1040,height:1040,type:'canvas',data:upi,margin:0,qrOptions:{typeNumber:0,mode:'Byte',errorCorrectionLevel:'H'},image:'/qr-logo-512.png',dotsOptions:{color:'#ffffff',type:'extra-rounded'},backgroundOptions:{color:'transparent'},cornersSquareOptions:{color:'#ffffff',type:'extra-rounded'},cornersDotOptions:{color:'#ffffff'},imageOptions:{hideBackgroundDots:true,imageSize:0.28,margin:0}}).append(document.getElementById('canvas'));
   }catch(e){ const img=document.getElementById('qrimg'); img.src=`/api/checkout/${token}/qr.png`; img.style.display='block'; }
 }
 async function load(){ let d=null;
