@@ -1,24 +1,30 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OOR Secure Checkout</title><link rel="stylesheet" href="/style.css?v=3"></head>
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OOR Secure Checkout</title><link rel="stylesheet" href="/style.css?v=3"><script src="/vendor/qr-code-styling.js"></script><style>#canvas canvas{width:260px;height:260px;display:block}</style></head>
 <body><div class="center"><div class="card checkout">
 <p class="muted" style="letter-spacing:3px">OOR SECURE PAY</p>
 <h2 id="merchant">Initialising…</h2><div class="amount" id="amt"></div>
 <p class="muted">Order <span id="oid"></span></p>
-<div class="qr" style="background:#000;padding:14px;border-radius:12px;display:inline-block"><img id="qrimg" alt="UPI QR" style="width:260px;display:block;background:#000" src=""></div>
+<div class="qr" style="background:#000;padding:14px;border-radius:12px;display:inline-block"><div id="canvas"></div><img id="qrimg" alt="UPI QR" style="width:260px;display:none;background:#000" src=""></div>
 <p id="timer" class="muted"></p><p id="status"><span class="muted">Initialising…</span></p>
 <p class="muted">Scan with any UPI app. Do not press back or refresh after paying — verification is automatic.</p>
 </div></div>
 <script>
 const token=location.pathname.split('/').pop(); let timerInt,pollInt,deadline,expectedPaise=null,paidPaise=null;
-// The QR is rendered server-side (styled HD PNG) and needs only the token — show it immediately,
-// without waiting for the details fetch, the CDN library, or the logo download.
-document.getElementById('qrimg').src=`/api/checkout/${token}/qr.png`;
 function setStatus(t,cls){ const s=document.getElementById('status'); s.textContent=t; s.className=cls||''; }
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+// Primary: draw the QR on the customer's device with the self-hosted qr-code-styling library
+// (zero server CPU). Fallback: the server-rendered HD PNG, which needs only the token.
+function drawQr(upi){
+  try{
+    if(typeof QRCodeStyling==='undefined') throw 0;
+    new QRCodeStyling({width:816,height:816,type:'canvas',data:upi,margin:0,qrOptions:{typeNumber:0,mode:'Byte',errorCorrectionLevel:'H'},image:'/qr-logo-512.png',dotsOptions:{color:'#ffffff',type:'extra-rounded'},backgroundOptions:{color:'transparent'},cornersSquareOptions:{color:'#ffffff',type:'extra-rounded'},cornersDotOptions:{color:'#ffffff'},imageOptions:{hideBackgroundDots:true,imageSize:0.28,margin:0}}).append(document.getElementById('canvas'));
+  }catch(e){ const img=document.getElementById('qrimg'); img.src=`/api/checkout/${token}/qr.png`; img.style.display='block'; }
+}
 async function load(){ let d=null;
  for(let attempt=0;attempt<5&&!d;attempt++){ try{ const r=await fetch(`/api/checkout/${token}/details`); if(!r.ok) throw 0; d=await r.json(); }catch(e){ if(attempt<4) await sleep(1200); } }
- if(!d){ setStatus('Could not load this order — please reopen the payment link','fail'); return; }
+ if(!d){ const img=document.getElementById('qrimg'); img.src=`/api/checkout/${token}/qr.png`; img.style.display='block'; setStatus('Could not load this order — please reopen the payment link','fail'); return; }
  document.getElementById('merchant').textContent=d.business_name; document.getElementById('amt').textContent='₹'+d.amount_rupees; document.getElementById('oid').textContent=d.order_id; expectedPaise=d.amount_paise; if(d.verified_amount_paise!=null) paidPaise=d.verified_amount_paise;
  deadline=new Date(d.expires_at).getTime();
+ drawQr(d.upi_string);
  setStatus('Awaiting payment — scan the QR'); tick(); timerInt=setInterval(tick,1000); pollInt=setInterval(check,3000); if(['SUCCESS','failed','expired','requires_review'].includes(d.status)) showFinal(d.status);
 }
 function tick(){ const left=Math.max(0,deadline-Date.now()); const m=String(Math.floor(left/60000)).padStart(2,'0'),s=String(Math.floor(left%60000/1000)).padStart(2,'0'); document.getElementById('timer').textContent=`Expires in ${m}:${s}`; if(left<=0) showFinal('expired'); }
