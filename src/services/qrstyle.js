@@ -31,13 +31,13 @@ function roundedRectPath(x, y, w, h, rTL, rTR, rBR, rBL) {
   ].join(' ');
 }
 
-function buildSvg(data, sizePx) {
+function buildSvg(data, sizePx, logoScale = 0.4) {
   const qr = QRCode.create(data, { errorCorrectionLevel: 'H' });
   const n = qr.modules.size;
   const bits = qr.modules.data;
   const at = (x, y) => (x < 0 || y < 0 || x >= n || y >= n) ? 0 : bits[y * n + x];
   const cell = sizePx / n;
-  const logoSize = sizePx * 0.4;
+  const logoSize = sizePx * logoScale;
   const logoMin = (sizePx - logoSize) / 2, logoMax = logoMin + logoSize;
   const underLogo = (x, y) => {
     const cx = (x + 0.5) * cell, cy = (y + 0.5) * cell;
@@ -67,8 +67,8 @@ function buildSvg(data, sizePx) {
   return svg;
 }
 
-async function styledQrPng(data, sizePx = 1600) {
-  const svg = buildSvg(data, sizePx);
+async function styledQrPng(data, sizePx = 1600, logoScale = 0.4) {
+  const svg = buildSvg(data, sizePx, logoScale);
   return sharp(Buffer.from(svg)).png().toBuffer();
 }
 
