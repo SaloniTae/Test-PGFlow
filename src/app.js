@@ -6,7 +6,8 @@ function createApp(opts={}){
   const app=express(); app.set('trust proxy',true);
   app.use(cors());
   app.use(express.json({verify:(req,res,buf)=>{ req.rawBody=buf.toString('utf8'); }}));
-  app.use(express.static(path.join(__dirname,'../public')));
+  // Static assets must revalidate every load — a cached stylesheet once hid the QR on a customer's phone for hours.
+  app.use(express.static(path.join(__dirname,'../public'),{maxAge:0,setHeaders(res){ res.setHeader('Cache-Control','no-cache'); }}));
   app.locals.store=store;
   app.get('/healthz',(req,res)=>res.json({ok:true,store:store.type}));
   app.use(require('./routes/auth')({store}));
