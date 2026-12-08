@@ -1,21 +1,26 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OOR Secure Checkout</title><link rel="stylesheet" href="/style.css"><script src="https://unpkg.com/qr-code-styling@1.5.0/lib/qr-code-styling.js"></script></head>
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OOR Secure Checkout</title><link rel="stylesheet" href="/style.css"></head>
 <body><div class="center"><div class="card checkout">
 <p class="muted" style="letter-spacing:3px">OOR SECURE PAY</p>
 <h2 id="merchant">Initialising…</h2><div class="amount" id="amt"></div>
 <p class="muted">Order <span id="oid"></span></p>
-<div class="qr"><div id="canvas"></div><img id="qrimg" alt="UPI QR" style="display:none;width:260px"></div>
+<div class="qr"><img id="qrimg" alt="UPI QR" style="width:260px" src=""></div>
 <p id="timer" class="muted"></p><p id="status"><span class="muted">Initialising…</span></p>
 <p class="muted">Scan with any UPI app. Do not press back or refresh after paying — verification is automatic.</p>
 </div></div>
 <script>
 const token=location.pathname.split('/').pop(); let timerInt,pollInt,deadline,expectedPaise=null,paidPaise=null;
+// The QR is rendered server-side (styled HD PNG) and needs only the token — show it immediately,
+// without waiting for the details fetch, the CDN library, or the logo download.
+document.getElementById('qrimg').src=`/api/checkout/${token}/qr.png`;
 function setStatus(t,cls){ const s=document.getElementById('status'); s.textContent=t; s.className=cls||''; }
-async function load(){ try{ const r=await fetch(`/api/checkout/${token}/details`); if(!r.ok) throw 0; const d=await r.json();
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function load(){ let d=null;
+ for(let attempt=0;attempt<5&&!d;attempt++){ try{ const r=await fetch(`/api/checkout/${token}/details`); if(!r.ok) throw 0; d=await r.json(); }catch(e){ if(attempt<4) await sleep(1200); } }
+ if(!d){ setStatus('Could not load this order — please reopen the payment link','fail'); return; }
  document.getElementById('merchant').textContent=d.business_name; document.getElementById('amt').textContent='₹'+d.amount_rupees; document.getElementById('oid').textContent=d.order_id; expectedPaise=d.amount_paise; if(d.verified_amount_paise!=null) paidPaise=d.verified_amount_paise;
  deadline=new Date(d.expires_at).getTime();
- try{ new QRCodeStyling({width:1200,height:1200,type:'canvas',data:d.upi_string,margin:0,qrOptions:{typeNumber:0,mode:'Byte',errorCorrectionLevel:'H'},image:'/qr-logo.png',dotsOptions:{color:'#ffffff',type:'extra-rounded'},backgroundOptions:{color:'transparent'},cornersSquareOptions:{color:'#ffffff',type:'extra-rounded'},cornersDotOptions:{color:'#ffffff'},imageOptions:{hideBackgroundDots:true,imageSize:0.4,margin:0}}).append(document.getElementById('canvas')); }catch(e){ const img=document.getElementById('qrimg'); img.src=`/api/checkout/${token}/qr.png`; img.style.display='block'; }
  setStatus('Awaiting payment — scan the QR'); tick(); timerInt=setInterval(tick,1000); pollInt=setInterval(check,3000); if(['SUCCESS','failed','expired','requires_review'].includes(d.status)) showFinal(d.status);
- }catch(e){ setStatus('Order not found or expired','fail'); } }
+}
 function tick(){ const left=Math.max(0,deadline-Date.now()); const m=String(Math.floor(left/60000)).padStart(2,'0'),s=String(Math.floor(left%60000/1000)).padStart(2,'0'); document.getElementById('timer').textContent=`Expires in ${m}:${s}`; if(left<=0) showFinal('expired'); }
 async function check(){ setStatus('Verifying payment…'); try{ const r=await fetch(`/api/checkout/${token}/verify`,{method:'POST'}); const d=await r.json(); if(d.verified_amount_paise!=null) paidPaise=d.verified_amount_paise; if(d.amount_paise!=null) expectedPaise=d.amount_paise; if(d.status!=='pending'&&d.status!=='created') showFinal(d.status); else setStatus('Awaiting payment — scan the QR'); }catch(e){} }
 function showFinal(st){ clearInterval(pollInt); if(st==='SUCCESS'){ setStatus('Payment successful','success'); clearInterval(timerInt);} else if(st==='expired'){ setStatus('Payment not received — this order has expired and is closed.','fail'); clearInterval(timerInt);} else if(st==='requires_review'){ const paid=paidPaise!=null?'₹'+(paidPaise/100).toFixed(2):'a different amount'; const exp=expectedPaise!=null?'₹'+(expectedPaise/100).toFixed(2):'the required amount'; setStatus(`Payment not accepted — you paid ${paid} but ${exp} was required. This order is closed. Please contact the merchant.`,'fail'); clearInterval(timerInt); } else if(st==='failed'){ setStatus('Payment failed — this order is closed.','fail'); clearInterval(timerInt); } }
